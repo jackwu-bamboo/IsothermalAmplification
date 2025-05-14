@@ -1,0 +1,24 @@
+<wxs module="utils">
+module.exports.max = function(n1, n2) {
+  return Math.max(n1, n2)
+}
+module.exports.len = function(arr) {
+  arr = arr || []
+  return arr.length
+}
+</wxs>
+<view style="display: flex; flex-direction: row; justify-content: space-around;">
+  <button bindtap="openBluetoothAdapter"  style="flex: 1; margin: 5px; background-color: rgb(127, 219, 255);">Connect Device</button>
+  <button bindtap="stopBluetoothDevicesDiscovery" type="primary"   style="flex: 1; margin: 5px;">New Assay</button>
+  
+</view>
+<view class="connected_info"  wx:if="{{connected}}">
+  <text>已连接设备:{{name}}</text>
+  <view class="operation">
+    <button size="mini" bindtap="closeBLEConnection">Disconnect</button>
+    </view>
+</view> 
+
+<view class="my-chart">
+<ec-canvas id="mychart-dom" canvas-id="mychart" ec="{{ec}}"></ec-canvas>
+</view>

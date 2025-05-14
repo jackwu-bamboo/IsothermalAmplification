@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "index/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#fff",
+    "navigationBarTitleText": " 手持恒温检测设备",
+    "navigationBarTextStyle": "black"
+  },
+  "sitemapLocation": "sitemap75.json"
+}
