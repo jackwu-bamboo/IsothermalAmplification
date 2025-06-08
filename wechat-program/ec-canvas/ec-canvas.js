@@ -106,7 +106,9 @@ Component({
         }
       }
     },
-
+    getChart() { //获取chart对象的方法
+      return this.chart;
+    },
     initByOldWay(callback) {
       // 1.9.91 <= version < 2.9.0：原来的方式初始化
       ctx = wx.createCanvasContext(this.data.canvasId, this);

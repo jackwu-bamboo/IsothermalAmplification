@@ -1,8 +1,9 @@
 //import echart.js
 import * as echarts from '..//ec-canvas/echarts'
+import XLSX from "../xlsx/xlsx.mini.min.js"; // 如果是本地文件
 let chart = null
-const app = getApp()
 
+const app = getApp()
 function inArray(arr, key, val) {
   for (let i = 0; i < arr.length; i++) {
     if (arr[i][key] === val) {
@@ -49,8 +50,38 @@ Page({
     ecData: []
 
   },
+  onReady: function () {
+    // 获取 ECharts 实例 (延迟获取以确保 canvas 已经初始化)
+    setTimeout(() => {
+      const ecComponent = this.selectComponent('#mychart-dom'); // 获取 ec-canvas 组件实例
+      if (ecComponent && ecComponent.getChart) {
+        this.chart = ecComponent.getChart();
+        // 绑定导出函数
+        this.exportCSV = exportCSVHandler.bind(this);
+      } else {
+        console.error('ECharts 组件未正确初始化或 getChart 方法不存在');
+        wx.showToast({
+          title: '图表未初始化',
+          icon: 'none',
+          duration: 2000
+        });
+      }
+    }, 500); // 延迟，确保组件已初始化
+  },
 
-  
+  exportCSV: function () {
+    // 实际调用 exportCSVHandler 的函数 (确保 this 指向 Page 实例)
+    if (this.chart) {
+      exportCSVHandler.call(this); // 使用 call 确保 this 指向 Page 实例
+    } else {
+      wx.showToast({
+        title: '图表未初始化',
+        icon: 'none',
+        duration: 2000
+      });
+    }
+  },
+
   openBluetoothAdapter() {
     wx.openBluetoothAdapter({
       success: (res) => {
@@ -263,6 +294,118 @@ function initChart(canvas, width,height,dpr){
   return chart
 }
 
+// 自定义导出CSV功能
+function exportCSVHandler() {
+  // 获取图表实例 (直接使用 chart)
+  const chartInstance = this.chart;
+
+  // 检查 chartInstance 是否有效
+  console.log("chartInstance:", chartInstance);
+
+  // 获取图表数据系列
+  const seriesData = chartInstance.getOption().series;
+
+  // 检查 seriesData 是否有效
+  console.log("seriesData:", seriesData);
+  if (!seriesData) {
+    console.error("seriesData is undefined or null!");
+    wx.showToast({
+      title: '数据为空，无法导出',
+      icon: 'none',
+      duration: 2000
+    });
+    return; // 提前退出函数，防止后续错误
+  }
+
+  // 过滤出 name 包含 "Tube" 的 series
+  const tubeSeries = seriesData.filter(series => series.name && series.name.includes("Tube"));
+
+  // 初始化数据数组
+  const expData = [];
+  
+  // 添加表头行
+  const headerRow = ['Index']; // 使用Index作为第一列
+  tubeSeries.forEach(series => {
+    headerRow.push(series.name);
+  });
+  expData.push(headerRow);
+  
+  // 获取series中数据长度最长的
+  let maxLength = 0;
+  tubeSeries.forEach(series => {
+    if (series.data && series.data.length > maxLength) {
+      maxLength = series.data.length;
+    }
+  });
+  
+  // 添加数据行
+  for (let i = 0; i < maxLength; i++) {
+    const dataRow = [i + 1]; // 使用Index，从1开始
+    
+    tubeSeries.forEach(series => {
+      if (series.data && series.data[i] !== undefined) {
+        dataRow.push(series.data[i]);
+      } else {
+        dataRow.push(null); // 如果数据不存在填入null
+      }
+    });
+    
+    expData.push(dataRow);
+  }
+  console.log(expData);
+  
+  // 2. 创建工作簿 (假设 XLSX.utils.book_new 存在)
+  const workbook = XLSX.utils.book_new();
+  // 3. 创建工作表 (假设 XLSX.utils.json_to_sheet 存在)
+  const worksheet = XLSX.utils.aoa_to_sheet(expData);
+  // 4. 添加工作表 (假设 XLSX.utils.book_append_sheet 存在)
+  XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
+  // 5. 生成 Excel 数据 (假设 XLSX.write 存在，并且可以生成 ArrayBuffer)
+  // 注意: 你可能需要修改 XLSX.write 函数，使其返回 ArrayBuffer 或 base64 字符串
+  const excelData = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }); // 或 type: 'base64'
+
+  // 获取文件系统管理器
+  const fs = wx.getFileSystemManager();
+  // console.log(excelData);
+
+  // 生成文件
+const now = new Date();
+const timestamp = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}_${now.getHours().toString().padStart(2, '0')}${now.getMinutes().toString().padStart(2, '0')}${now.getSeconds().toString().padStart(2, '0')}`;
+
+const tempFilePath = `${wx.env.USER_DATA_PATH}/chart_data_${timestamp}.xlsx`;
+  // 写入文件
+  fs.writeFile({
+    filePath: tempFilePath,
+    data: excelData,
+    encoding: 'binary',
+    success: res => {
+      console.log('文件写入成功', res);
+      fs.access({
+        path: tempFilePath,
+        success: () => {
+          wx.openDocument({
+            filePath: tempFilePath,
+            fileType: 'xlsx',
+            showMenu: true,
+            success: res => console.log('打开成功'),
+            fail: err => console.error('打开失败', err)
+          });
+        },
+        fail: () => console.error('文件不存在')
+      });
+    },
+    fail: err => {
+      console.error('文件写入失败', err);
+      wx.showToast({
+        title: '导出失败',
+        icon: 'none',
+        duration: 2000
+      });
+    }
+  });
+}
+
+
 
 function getOption(){
   return {
@@ -300,28 +443,28 @@ function getOption(){
     },
     series: [
       {
-        data: [],
+        data: [100,100,120,130],
         type: 'line',
         smooth: true,
         name: 'Tube1',
         symbol: 'none'
       },
       {
-        data: [],
+        data: [200,200,200,210],
         type: 'line',
         smooth: true,
         name: 'Tube2',
         symbol: 'none'
       },
       {
-        data: [],
+        data: [300,300,400,410],
         type: 'line',
         smooth: true,
         name: 'Tube3',
         symbol: 'none'
       },
       {
-        data: [],
+        data: [400,400,700,800],
         type: 'line',
         smooth: true,
         name: 'Tube4',

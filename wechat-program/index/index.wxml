@@ -10,7 +10,6 @@ module.exports.len = function(arr) {
 <view style="display: flex; flex-direction: row; justify-content: space-around;">
   <button bindtap="openBluetoothAdapter"  style="flex: 1; margin: 5px; background-color: rgb(127, 219, 255);">Connect Device</button>
   <button bindtap="stopBluetoothDevicesDiscovery" type="primary"   style="flex: 1; margin: 5px;">New Assay</button>
-  
 </view>
 <view class="connected_info"  wx:if="{{connected}}">
   <text>已连接设备:{{name}}</text>
@@ -22,3 +21,5 @@ module.exports.len = function(arr) {
 <view class="my-chart">
 <ec-canvas id="mychart-dom" canvas-id="mychart" ec="{{ec}}"></ec-canvas>
 </view>
+
+<button bindtap="exportCSV" style="flex: 1; margin: 5px; background-color: rgb(36, 190, 196);">导出实验数据</button>
