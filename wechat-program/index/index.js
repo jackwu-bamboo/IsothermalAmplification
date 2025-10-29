@@ -1,8 +1,10 @@
-//import echart.js
-import * as echarts from '..//ec-canvas/echarts'
-import XLSX from "../xlsx/xlsx.mini.min.js"; // 如果是本地文件
-let chart = null
+import * as echarts from '../ec-canvas/echarts'
+// 引入 exportCSVHandler 函数
+import {exportCSVHandler }  from '../utils/export_excel'
+import { queryChartExcelFiles,clearUserDataPath } from '../utils/export_excel'
+import {initChart, getChartInstance, updateChartData,updateThreshold } from '../utils/chart_utils'
 
+// let chart = null  //移除
 const app = getApp()
 function inArray(arr, key, val) {
   for (let i = 0; i < arr.length; i++) {
@@ -12,6 +14,7 @@ function inArray(arr, key, val) {
   }
   return -1;
 }
+
 // ArrayBuffer转16进度字符串示例
 function ab2hex(buffer) {
   var hexArr = Array.prototype.map.call(
@@ -47,45 +50,158 @@ Page({
     ec: {
       onInit: initChart
     },
-    ecData: []
+    ControlButtonName: 'Start',
+    ecData: [],
+    ecTheshold: 500,
+    chartFiles: [],
+    isLoading: false, // 加载状态
+    temperature: 37, // 初始温度
+    batteryLevel: 50,
+    Devlaser1Start: ["60", "05", "70","01", "FF", "00", "CF", "4B"],
+    Devlaser1Stop: ["60", "05", "70","01", "00", "00", "8E", "BB"]
 
   },
   onReady: function () {
     // 获取 ECharts 实例 (延迟获取以确保 canvas 已经初始化)
     setTimeout(() => {
-      const ecComponent = this.selectComponent('#mychart-dom'); // 获取 ec-canvas 组件实例
-      if (ecComponent && ecComponent.getChart) {
-        this.chart = ecComponent.getChart();
-        // 绑定导出函数
-        this.exportCSV = exportCSVHandler.bind(this);
-      } else {
-        console.error('ECharts 组件未正确初始化或 getChart 方法不存在');
-        wx.showToast({
-          title: '图表未初始化',
-          icon: 'none',
-          duration: 2000
-        });
-      }
+         // 绑定导出函数
+      this.saveData = this.saveExcel.bind(this);
+      updateChartData(this.data.ecData);
+      // this.saveExportData = this.saveExportExcel.bind(this);
     }, 500); // 延迟，确保组件已初始化
   },
-
-  exportCSV: function () {
-    // 实际调用 exportCSVHandler 的函数 (确保 this 指向 Page 实例)
-    if (this.chart) {
-      exportCSVHandler.call(this); // 使用 call 确保 this 指向 Page 实例
-    } else {
-      wx.showToast({
-        title: '图表未初始化',
-        icon: 'none',
-        duration: 2000
-      });
-    }
+  onTemperatureChange: function(e) {
+    this.setData({
+      temperature: e.detail.value
+    });
   },
+
+  onThresholdChange: function(e) {
+    const newThreshold = parseInt(e.detail.value);
+    this.setData({
+      ecTheshold:newThreshold
+    })
+    updateThreshold(newThreshold);
+  },
+
+  // 新的导出 CSV 数据函数
+  saveExcel: function () {
+      const chartInstance = getChartInstance();
+      if (chartInstance) {
+          exportCSVHandler(chartInstance);
+          wx.showToast({
+            title: 'Save Success',
+            icon: 'none',
+            duration: 2000
+        });
+      } else {
+          wx.showToast({
+              title: '图表未初始化',
+              icon: 'none',
+              duration: 2000
+          });
+      }
+  },
+ // 获取 Chart 数据文件
+ getChartDataFiles() {
+  this.setData({ isLoading: true });
+  queryChartExcelFiles()
+    .then(files => {
+      this.setData({
+        chartFiles: files,
+        isLoading: false
+      });
+      wx.showToast({
+        title: `找到 ${files.length} 个文件`,
+        icon: 'none'
+      });
+    })
+    .catch(err => {
+      console.error('获取文件失败:', err);
+      this.setData({ isLoading: false });
+      wx.showToast({
+        title: '获取文件失败',
+        icon: 'none'
+      });
+    });
+  },
+
+    // 点击文件名打开文件
+    openFile(e) {
+      const filename = e.currentTarget.dataset.filename;
+      const filePath = `${wx.env.USER_DATA_PATH}/${filename}`;
+      wx.openDocument({
+        filePath: filePath,
+        fileType: 'xlsx',
+        showMenu: true,
+        success: () => console.log('打开文件成功'),
+        fail: err => {
+          console.error('打开文件失败:', err);
+          wx.showToast({
+            title: '打开文件失败',
+            icon: 'none'
+          });
+        }
+      });
+    },
+
+    startControlAndDataCollection() {
+      //开始采集数据,开启激光，读取数据
+      this.collectionInterval  = setInterval(() => {
+        // 开启激光
+        this.writeBLECharacteristicValue(this.data.Devlaser1Start);
+        // 等待 500ms (或者你需要的时长)
+        setTimeout(() => {
+          // 读取数据 (你可能需要发送一个读取数据的命令)
+          // 这里假设你有一个读取数据的函数 readDataFromDevice
+          // this.readDataFromDevice();
+          // 关闭激光
+          this.writeBLECharacteristicValue(this.data.Devlaser1Stop);
+        }, 1000);  // 等待500ms
+      }, 15000); // 每隔(30秒) 重复一次 (这个时间可以根据需要调整)
+    },
+    stopControlAndDataCollection() {
+      //停止采集数据
+      clearInterval(this.collectionInterval);
+    },
+    newAssay(){
+      if(this.data.ControlButtonName == 'Start'){
+        //如果当前是Start,则修改名字为Stop
+        this.setData({
+          ControlButtonName: 'Stop' // 使用 setData 更新数据
+        });
+        //清空历史数据
+        this.data.ecData = [];
+        updateChartData(this.data.ecData);
+       //开启循环控制和读取数据
+        this.startControlAndDataCollection();
+      }else{
+        //如果当前是Stop,则修改名字为Start
+        this.setData({
+          ControlButtonName: 'Start' // 使用 setData 更新数据
+        });
+        //停止循环
+        this.stopControlAndDataCollection();
+      }
+    },
+
+
+
+
+
+
+
+
+
+
+
+
+
 
   openBluetoothAdapter() {
     wx.openBluetoothAdapter({
       success: (res) => {
-        console.log('openBluetoothAdapter success', res)
+        console.log('openBluetoothAdapter success')
         this.startBluetoothDevicesDiscovery()
       },
       fail: (res) => {
@@ -120,7 +236,7 @@ Page({
     wx.startBluetoothDevicesDiscovery({
       allowDuplicatesKey: true,
       success: (res) => {
-        console.log('startBluetoothDevicesDiscovery success', res)
+        console.log('startBluetoothDevicesDiscovery success')
         this.onBluetoothDeviceFound()
       },
     })
@@ -135,7 +251,7 @@ Page({
           return
         }
         //filter BLE device
-        if(device.name.indexOf("BLE") == -1){
+        if (device.name.indexOf("BLE") == -1) {
           return;
         }
         const foundDevices = this.data.devices
@@ -213,7 +329,7 @@ Page({
             this._deviceId = deviceId
             this._serviceId = serviceId
             this._characteristicId = item.uuid
-            this.writeBLECharacteristicValue()
+            // this.writeBLECharacteristicValue(["60", "04", "07","01", "00", "01", "69", "0F"])
           }
           if (item.properties.notify || item.properties.indicate) {
             wx.notifyBLECharacteristicValueChange({
@@ -231,256 +347,59 @@ Page({
     })
     // 操作之前先监听，保证第一时间获取数据
     wx.onBLECharacteristicValueChange((characteristic) => {
-      const idx = inArray(this.data.chs, 'uuid', characteristic.characteristicId)
-      const data = {}
-      if (idx === -1) {
-        data[`chs[${this.data.chs.length}]`] = {
-          uuid: characteristic.characteristicId,
-          value: ab2hex(characteristic.value)
-        }
-      } else {
-        data[`chs[${idx}]`] = {
-          uuid: characteristic.characteristicId,
-          value: ab2hex(characteristic.value)
-        }
-      }
-      console.log('data ', ab2str(characteristic.value))
-      let info = ab2str(characteristic.value)
-      if(info.indexOf('Intensity') != -1){
-        const newData = info.split(":")[1].split(",").map(Number);
-        const updatedEcData = this.data.ecData.concat(newData);
-        this.setData({ ecData: updatedEcData });
-        console.log(this.data.ecData)
-        let options = getOption()
-        const numSeries = 4
-        const groupedData = Array.from({ length: numSeries }, () => []);
-        this.data.ecData.forEach((item, index) => {
-          groupedData[index % numSeries].push(item);
-        });
-        for (let i = 0; i < numSeries; i++) {
-          options.series[i].data = groupedData[i];
-      }
-        chart.setOption(options)
-      }
+      //根据返回的不同的通讯协议执行不同的业务处理
+      console.log('data ', ab2hex(characteristic.value))
+
+
+      // let info = ab2str(characteristic.value)
+      // if (info.indexOf('Intensity') != -1) {
+      //   const newData = info.split(":")[1].split(",").map(Number);
+      //   const updatedEcData = this.data.ecData.concat(newData);
+      //   this.setData({ ecData: updatedEcData });
+      //   console.log(this.data.ecData)
+      //   updateChartData(this.data.ecData);
+      // }
     })
   },
-  writeBLECharacteristicValue() {
-    // 向蓝牙设备发送一个0x00的16进制数据
-    let buffer = new ArrayBuffer(1)
-    let dataView = new DataView(buffer)
-    dataView.setUint8(0, Math.random() * 255 | 0)
-    wx.writeBLECharacteristicValue({
-      deviceId: this._deviceId,
-      serviceId: this._serviceId,
-      characteristicId: this._characteristicId,
-      value: buffer,
-    })
+ 
+  writeBLECharacteristicValue(hexValues) {
+    // hexValues: 一个包含16进制字符串的数组，例如 ["0A", "FF", "1B"]
+    if (!hexValues || hexValues.length === 0) {
+      console.warn("没有提供要发送的16进制数据。");
+      return;
+    }
+    try {
+      // 将16进制字符串数组转换为 ArrayBuffer
+      const buffer = new ArrayBuffer(hexValues.length);
+      const dataView = new DataView(buffer);
+      for (let i = 0; i < hexValues.length; i++) {
+        const hexString = hexValues[i];
+        // 验证是否是有效的16进制字符串
+        if (!/^[0-9A-Fa-f]{2}$/.test(hexString)) {
+          console.error(`无效的16进制字符串: ${hexString}，已跳过。确保每个16进制值都是两个字符.`);
+          return; // 或者可以选择跳过这个值，并继续发送其他的
+        }
+        const byteValue = parseInt(hexString, 16); // 将16进制字符串转换为整数
+        dataView.setUint8(i, byteValue);
+      }
+      wx.writeBLECharacteristicValue({
+        deviceId: this._deviceId,
+        serviceId: this._serviceId,
+        characteristicId: this._characteristicId,
+        value: buffer,
+        success: (res) => {
+          console.log("writeBLECharacteristicValue success");
+        },
+        fail: (err) => {
+          console.error("writeBLECharacteristicValue fail");
+        },
+      });
+    } catch (error) {
+      console.error("转换或发送16进制数据时发生错误:", error);
+    }
   },
   closeBluetoothAdapter() {
     wx.closeBluetoothAdapter()
     this._discoveryStarted = false
   },
 })
-
-function initChart(canvas, width,height,dpr){
-  chart = echarts.init(canvas,null, {
-    width:width,
-    height:height,
-    devicePixcelRatio:dpr
-  })
-  canvas.setChart(chart)
-  let option= getOption()
-  chart.setOption(option)
-  return chart
-}
-
-// 自定义导出CSV功能
-function exportCSVHandler() {
-  // 获取图表实例 (直接使用 chart)
-  const chartInstance = this.chart;
-
-  // 检查 chartInstance 是否有效
-  console.log("chartInstance:", chartInstance);
-
-  // 获取图表数据系列
-  const seriesData = chartInstance.getOption().series;
-
-  // 检查 seriesData 是否有效
-  console.log("seriesData:", seriesData);
-  if (!seriesData) {
-    console.error("seriesData is undefined or null!");
-    wx.showToast({
-      title: '数据为空，无法导出',
-      icon: 'none',
-      duration: 2000
-    });
-    return; // 提前退出函数，防止后续错误
-  }
-
-  // 过滤出 name 包含 "Tube" 的 series
-  const tubeSeries = seriesData.filter(series => series.name && series.name.includes("Tube"));
-
-  // 初始化数据数组
-  const expData = [];
-  
-  // 添加表头行
-  const headerRow = ['Index']; // 使用Index作为第一列
-  tubeSeries.forEach(series => {
-    headerRow.push(series.name);
-  });
-  expData.push(headerRow);
-  
-  // 获取series中数据长度最长的
-  let maxLength = 0;
-  tubeSeries.forEach(series => {
-    if (series.data && series.data.length > maxLength) {
-      maxLength = series.data.length;
-    }
-  });
-  
-  // 添加数据行
-  for (let i = 0; i < maxLength; i++) {
-    const dataRow = [i + 1]; // 使用Index，从1开始
-    
-    tubeSeries.forEach(series => {
-      if (series.data && series.data[i] !== undefined) {
-        dataRow.push(series.data[i]);
-      } else {
-        dataRow.push(null); // 如果数据不存在填入null
-      }
-    });
-    
-    expData.push(dataRow);
-  }
-  console.log(expData);
-  
-  // 2. 创建工作簿 (假设 XLSX.utils.book_new 存在)
-  const workbook = XLSX.utils.book_new();
-  // 3. 创建工作表 (假设 XLSX.utils.json_to_sheet 存在)
-  const worksheet = XLSX.utils.aoa_to_sheet(expData);
-  // 4. 添加工作表 (假设 XLSX.utils.book_append_sheet 存在)
-  XLSX.utils.book_append_sheet(workbook, worksheet, 'Sheet1');
-  // 5. 生成 Excel 数据 (假设 XLSX.write 存在，并且可以生成 ArrayBuffer)
-  // 注意: 你可能需要修改 XLSX.write 函数，使其返回 ArrayBuffer 或 base64 字符串
-  const excelData = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' }); // 或 type: 'base64'
-
-  // 获取文件系统管理器
-  const fs = wx.getFileSystemManager();
-  // console.log(excelData);
-
-  // 生成文件
-const now = new Date();
-const timestamp = `${now.getFullYear()}${(now.getMonth()+1).toString().padStart(2, '0')}${now.getDate().toString().padStart(2, '0')}_${now.getHours().toString().padStart(2, '0')}${now.getMinutes().toString().padStart(2, '0')}${now.getSeconds().toString().padStart(2, '0')}`;
-
-const tempFilePath = `${wx.env.USER_DATA_PATH}/chart_data_${timestamp}.xlsx`;
-  // 写入文件
-  fs.writeFile({
-    filePath: tempFilePath,
-    data: excelData,
-    encoding: 'binary',
-    success: res => {
-      console.log('文件写入成功', res);
-      fs.access({
-        path: tempFilePath,
-        success: () => {
-          wx.openDocument({
-            filePath: tempFilePath,
-            fileType: 'xlsx',
-            showMenu: true,
-            success: res => console.log('打开成功'),
-            fail: err => console.error('打开失败', err)
-          });
-        },
-        fail: () => console.error('文件不存在')
-      });
-    },
-    fail: err => {
-      console.error('文件写入失败', err);
-      wx.showToast({
-        title: '导出失败',
-        icon: 'none',
-        duration: 2000
-      });
-    }
-  });
-}
-
-
-
-function getOption(){
-  return {
-    title: {
-      text: 'FL Detection',
-      top: '10%' ,// Adjust the percentage or pixel value as needed
-      left: 'center',
-      textStyle: {
-        fontSize: 15
-      }
-    },
-    grid: {
-      top: '30%', // Adjust the percentage or pixel value as needed
-      left: '3%',
-      right: '4%',
-      bottom: '15%',
-      containLabel: true
-    },
-    legend: {
-      data: ['Tube1', 'Tube2', 'Tube3', 'Tube4','Threshold']
-    },
-    xAxis: {
-      type: 'category',
-      name: 'Events',
-      nameLocation: 'center',
-      nameGap: '20',
-      min: 'dataMin',
-      max: 'dataMax'
-    },
-    yAxis: {
-      type: 'value',
-      name: 'Intensity',
-      min: '0',
-      max: '1500'
-    },
-    series: [
-      {
-        data: [100,100,120,130],
-        type: 'line',
-        smooth: true,
-        name: 'Tube1',
-        symbol: 'none'
-      },
-      {
-        data: [200,200,200,210],
-        type: 'line',
-        smooth: true,
-        name: 'Tube2',
-        symbol: 'none'
-      },
-      {
-        data: [300,300,400,410],
-        type: 'line',
-        smooth: true,
-        name: 'Tube3',
-        symbol: 'none'
-      },
-      {
-        data: [400,400,700,800],
-        type: 'line',
-        smooth: true,
-        name: 'Tube4',
-        symbol: 'none'
-      },
-      { // This is the new series for the horizontal line
-        type: 'line',
-        data: [[0, 500], [100,500]], // Adjust the x-coordinates (0, 100) to span your x-axis
-        name: 'Threshold', // Name for legend
-        smooth: false, // Don't smooth the horizontal line
-        symbol: 'none', // Hide data points
-        lineStyle: {
-          type: 'dashed', // Or 'solid'
-          color: 'red'     // Customize line color
-        }
-      }
-    ]
-  }
-}

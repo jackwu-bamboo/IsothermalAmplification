@@ -9,10 +9,48 @@ module.exports.len = function(arr) {
 </wxs>
 <view style="display: flex; flex-direction: row; justify-content: space-around;">
   <button bindtap="openBluetoothAdapter"  style="flex: 1; margin: 5px; background-color: rgb(127, 219, 255);">Connect Device</button>
-  <button bindtap="stopBluetoothDevicesDiscovery" type="primary"   style="flex: 1; margin: 5px;">New Assay</button>
+  <button bindtap="newAssay" type="primary"   style="flex: 1; margin: 5px;">{{ControlButtonName}}</button>
 </view>
+
+<!-- <view style=" padding: 10px;">
+  <text class="temperature-label">BatteryLevel: {{ batteryLevel }}%</text>
+  <progress percent="{{batteryLevel}}" stroke-width="5" activeColor="#007AFF" backgroundColor="#E5E5E5" border-radius="5" />
+</view> -->
+
+
+<view style="padding: 10px;">
+  <text class="temperature-label">Set Temperature: {{ temperature }}°C</text>
+  <slider
+    class="temperature-slider"
+    min="36"
+    max="40"
+    step="1"
+    value="{{ temperature }}"
+    bindchange="onTemperatureChange"
+  />
+
+  <view class="range-label">
+    <text>36°C</text>
+    <text>40°C</text>
+  </view>
+</view>
+
+
+<view style="padding: 10px;">
+  <text class="temperature-label">Configure Experiment</text>
+</view>
+<view class="input-row">
+  <text class="input-label">Sample Info:</text>
+  <input  placeholder="Test-001" style="flex: 1;"/>
+</view>
+
+<view class="input-row">
+  <text class="input-label">   Threshold:</text>
+  <input  placeholder="{{ecTheshold}}" bindinput="onThresholdChange" style="flex: 1;"/>
+</view>
+
 <view class="connected_info"  wx:if="{{connected}}">
-  <text>已连接设备:{{name}}</text>
+  <text>Connected:{{name}}</text>
   <view class="operation">
     <button size="mini" bindtap="closeBLEConnection">Disconnect</button>
     </view>
@@ -22,4 +60,34 @@ module.exports.len = function(arr) {
 <ec-canvas id="mychart-dom" canvas-id="mychart" ec="{{ec}}"></ec-canvas>
 </view>
 
-<button bindtap="exportCSV" style="flex: 1; margin: 5px; background-color: rgb(36, 190, 196);">导出实验数据</button>
+<view style="display: flex; flex-direction: row; justify-content: space-around;">
+  <button bindtap="saveData" style="flex: 1; margin: 5px; background-color: rgb(147, 204, 72);">Save</button>
+  <!-- <button bindtap="saveExportData" style="flex: 1; margin: 5px; background-color: rgb(36, 190, 196);">Export</button> -->
+  <button 
+  style="flex: 1; margin: 5px; background-color: rgb(99, 116, 190);"
+  bindtap="getChartDataFiles"
+  loading="{{isLoading}}"
+  > History</button>
+</view>
+
+
+<view wx:if="{{chartFiles.length > 0}}" class="file-list">
+  <view class="file-list-title">history list：</view>
+  <block wx:for="{{chartFiles}}" wx:key="*this">
+    <view 
+      class="file-item" 
+      bindtap="openFile" 
+      data-filename="{{item}}"
+    >{{item}}</view>
+  </block>
+</view>
+
+<view wx:else>
+  <view class="no-data" wx:if="{{!isLoading}}">None</view>
+</view>
+
+
+
+
+
+
